@@ -258,9 +258,12 @@ export async function getFreshRinspaceSession() {
 function isDefinitiveAuthFailure(error: unknown) {
   if (!(error instanceof RinspaceAuthError)) return false;
   if (error.status === 401 || error.status === 403) return true;
-  return ['unauthorized', 'UNAUTHENTICATED', 'INVALID_REFRESH_TOKEN', 'invalid_grant'].includes(
-    error.payload?.error ?? error.payload?.code ?? '',
-  );
+  return [
+    'unauthorized',
+    'UNAUTHENTICATED',
+    'INVALID_REFRESH_TOKEN',
+    'invalid_grant',
+  ].includes(error.payload?.error ?? error.payload?.code ?? '');
 }
 
 export function normalizeMainlandPhone(value: string) {
@@ -277,6 +280,7 @@ export async function sendRinspacePhoneOtp(
   const phoneNumber = `+86 ${normalizeMainlandPhone(phone)}`;
   const payload = await postAuth('/verification', {
     phone_number: phoneNumber,
+    target: 'ANY',
   });
   if (typeof payload.verification_id !== 'string') {
     throw new RinspaceAuthError('request', 'rinspace_auth_challenge_missing');
@@ -303,32 +307,10 @@ export async function completeRinspacePhoneOtp(
     );
   }
 
-  const session = challenge.isUser
-    ? await postAuth('/signin', {
-        verification_token: verified.verification_token,
-      })
-    : await postAuth('/signup', {
-        phone_number: challenge.phoneNumber,
-        verification_token: verified.verification_token,
-      });
-  if (
-    typeof session.access_token !== 'string' ||
-    typeof session.refresh_token !== 'string'
-  ) {
-    throw new RinspaceAuthError('request', 'rinspace_auth_session_missing');
-  }
-
   await exchangeRinspaceIdentitySession({
     verificationToken: verified.verification_token,
     phoneNumber: challenge.phoneNumber,
     isUser: challenge.isUser,
-  });
-
-  saveSession({
-    access_token: session.access_token,
-    refresh_token: session.refresh_token,
-    expires_in: session.expires_in,
-    sub: session.sub,
   });
 }
 
@@ -337,10 +319,12 @@ const identityBasePath = '/api/identity/v1';
 export interface RinspaceIdentityEnvelope {
   status?: string;
   csrfToken?: string;
+  passwordLoginEnabled?: boolean;
 }
 
 function identityRequestId() {
-  if (typeof crypto.randomUUID === 'function') return `inner-${crypto.randomUUID()}`;
+  if (typeof crypto.randomUUID === 'function')
+    return `inner-${crypto.randomUUID()}`;
   return `inner-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
@@ -349,6 +333,7 @@ export async function readRinspaceIdentityEnvelope(): Promise<RinspaceIdentityEn
     const response = await fetch(`${identityBasePath}/session`, {
       credentials: 'same-origin',
       cache: 'no-store',
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) return null;
     return (await response.json()) as RinspaceIdentityEnvelope;
@@ -365,7 +350,9 @@ export async function readRinspaceIdentityEnvelope(): Promise<RinspaceIdentityEn
  */
 export async function hasRinspaceIdentitySession() {
   const envelope = await readRinspaceIdentityEnvelope();
-  return envelope?.status === 'authenticated' || envelope?.status === 'restoring';
+  return (
+    envelope?.status === 'authenticated' || envelope?.status === 'restoring'
+  );
 }
 
 /**
@@ -379,40 +366,62 @@ async function exchangeRinspaceIdentitySession(input: {
   phoneNumber: string;
   isUser: boolean;
 }) {
+  await postIdentity('/cloudbase/exchange', {
+    verificationToken: input.verificationToken,
+    phone: `+86${normalizeMainlandPhone(input.phoneNumber)}`,
+    isUser: input.isUser,
+  });
+}
+
+export async function completeRinspacePasswordLogin(
+  phone: string,
+  password: string,
+) {
+  await postIdentity('/password/login', {
+    phone: `+86${normalizeMainlandPhone(phone)}`,
+    password,
+  });
+}
+
+async function postIdentity(path: string, input: Record<string, unknown>) {
   const envelope = await readRinspaceIdentityEnvelope();
   if (!envelope?.csrfToken) {
-    throw new RinspaceAuthError('request', 'rinspace_identity_unavailable');
+    throw new RinspaceAuthError('unavailable', 'rinspace_identity_unavailable');
   }
-  let response: Response;
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 20_000);
   try {
-    response = await fetch(`${identityBasePath}/cloudbase/exchange`, {
+    const response = await fetch(`${identityBasePath}${path}`, {
       method: 'POST',
       credentials: 'same-origin',
+      signal: controller.signal,
       headers: {
         'Content-Type': 'application/json',
         'x-rinspace-csrf': envelope.csrfToken,
         'x-device-id': getDeviceId(),
       },
       body: JSON.stringify({
-        verificationToken: input.verificationToken,
-        phone: `+86${normalizeMainlandPhone(input.phoneNumber)}`,
-        isUser: input.isUser,
+        ...input,
         requestId: identityRequestId(),
         clientLabel: 'rinspace-inner-world',
       }),
     });
-  } catch {
-    throw new RinspaceAuthError('request', 'rinspace_identity_unavailable');
-  }
-  if (!response.ok) {
-    const payload = (await response.json().catch(() => ({}))) as {
-      message?: string;
-    };
-    throw new RinspaceAuthError(
-      'request',
-      payload.message ?? 'rinspace_identity_exchange_failed',
-      response.status,
-    );
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as AuthPayload;
+      throw new RinspaceAuthError(
+        'request',
+        payload.message ?? 'rinspace_identity_exchange_failed',
+        response.status,
+        payload,
+      );
+    }
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new RinspaceAuthError('timeout', 'rinspace_auth_timeout');
+    }
+    throw error;
+  } finally {
+    window.clearTimeout(timer);
   }
 }
 

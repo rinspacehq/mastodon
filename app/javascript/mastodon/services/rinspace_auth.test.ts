@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   completeRinspacePhoneOtp,
+  completeRinspacePasswordLogin,
   getFreshRinspaceSession,
   getRinspaceSession,
   sendRinspacePhoneOtp,
@@ -35,7 +36,9 @@ describe('Rinspace browser authentication adapter', () => {
   it('uses the same public gateway, client and device semantics as the outer UI', async () => {
     const fetchMock = vi
       .spyOn(window, 'fetch')
-      .mockResolvedValue(response({ verification_id: 'verification-1', is_user: true }));
+      .mockResolvedValue(
+        response({ verification_id: 'verification-1', is_user: true }),
+      );
 
     const challenge = await sendRinspacePhoneOtp('13800138000');
 
@@ -45,32 +48,23 @@ describe('Rinspace browser authentication adapter', () => {
       isUser: true,
     });
     const [url, init] = fetchMock.mock.calls[0] ?? [];
-    expect(url).toBe('https://rin-test.example/auth/v1/verification?client_id=rin-test');
-    expect((init?.headers as Record<string, string>)['x-device-id']).toBeTruthy();
+    expect(url).toBe(
+      'https://rin-test.example/auth/v1/verification?client_id=rin-test',
+    );
+    expect(
+      (init?.headers as Record<string, string>)['x-device-id'],
+    ).toBeTruthy();
     expect(window.localStorage.getItem('rinspace-device-id')).toBeTruthy();
   });
 
-  it('persists the outer session only after verification and sign-in succeed', async () => {
+  it('redeems the SMS proof once through shared Identity', async () => {
     const fetchMock = vi
       .spyOn(window, 'fetch')
       .mockResolvedValueOnce(response({ verification_token: 'verified' }))
       .mockResolvedValueOnce(
-        response({
-          access_token: 'access-token',
-          refresh_token: 'refresh-token',
-          expires_in: 3600,
-          sub: 'subject-1',
-        }),
-      )
-      .mockResolvedValueOnce(
         response({ status: 'anonymous', csrfToken: 'csrf-token' }),
       )
-      .mockResolvedValueOnce(
-        response({
-          status: 'authenticated',
-          currentSession: { sid: 'sid-1' },
-        }),
-      );
+      .mockResolvedValueOnce(response({ status: 'authenticated' }));
 
     await completeRinspacePhoneOtp(
       {
@@ -81,24 +75,44 @@ describe('Rinspace browser authentication adapter', () => {
       '123456',
     );
 
-    expect(getRinspaceSession()).toMatchObject({
-      access_token: 'access-token',
-      refresh_token: 'refresh-token',
-      sub: 'subject-1',
-    });
-
-    // The inner-world login must establish the shared managed identity session
-    // as well, otherwise the following OIDC handoff asks for a second login.
-    const [exchangeUrl, exchangeInit] = fetchMock.mock.calls[3] ?? [];
-    expect(exchangeUrl).toBe('/api/identity/v1/cloudbase/exchange');
-    expect(
-      (exchangeInit?.headers as Record<string, string>)['x-rinspace-csrf'],
-    ).toBe('csrf-token');
-    expect(exchangeInit?.body).toEqual(expect.any(String));
-    expect(JSON.parse(exchangeInit?.body as string)).toMatchObject({
+    expect(getRinspaceSession()).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const [url, init] = fetchMock.mock.calls[2] ?? [];
+    expect(url).toBe('/api/identity/v1/cloudbase/exchange');
+    expect((init?.headers as Record<string, string>)['x-rinspace-csrf']).toBe(
+      'csrf-token',
+    );
+    expect(JSON.parse(init?.body as string)).toMatchObject({
       verificationToken: 'verified',
       phone: '+8613800138000',
       isUser: true,
+    });
+  });
+
+  it('submits a password only to the shared same-origin Identity route', async () => {
+    const fetchMock = vi
+      .spyOn(window, 'fetch')
+      .mockResolvedValueOnce(
+        response({ status: 'anonymous', csrfToken: 'csrf-token' }),
+      )
+      .mockResolvedValueOnce(response({ code: 'password.invalid' }, 401));
+
+    await expect(
+      completeRinspacePasswordLogin('13800138000', 'wrong-password'),
+    ).rejects.toMatchObject({
+      status: 401,
+      payload: { code: 'password.invalid' },
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [url, init] = fetchMock.mock.calls[1] ?? [];
+    expect(url).toBe('/api/identity/v1/password/login');
+    expect(init?.credentials).toBe('same-origin');
+    expect((init?.headers as Record<string, string>)['x-rinspace-csrf']).toBe(
+      'csrf-token',
+    );
+    expect(JSON.parse(init?.body as string)).toMatchObject({
+      phone: '+8613800138000',
+      password: 'wrong-password',
     });
   });
 

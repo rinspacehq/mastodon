@@ -327,6 +327,15 @@ export interface RinspacePhoneAuthDialogProps {
   busy: boolean;
   phone: string;
   code: string;
+  password?: {
+    active: boolean;
+    label: string;
+    toggleLabel: string;
+    submitLabel: string;
+    value: string;
+    onChange: (value: string) => void;
+    onToggle: () => void;
+  };
   challenge: boolean;
   error: string;
   status: string;
@@ -354,6 +363,7 @@ export function RinspacePhoneAuthDialog({
   busy,
   phone,
   code,
+  password,
   challenge,
   error,
   status,
@@ -470,6 +480,20 @@ export function RinspacePhoneAuthDialog({
               }}
             />
           </label>
+          {password?.active && (
+            <label>
+              <span>{password.label}</span>
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={password.value}
+                disabled={busy}
+                onChange={(event) => {
+                  password.onChange(event.currentTarget.value);
+                }}
+              />
+            </label>
+          )}
           {challenge ? (
             <label>
               <span>{labels.code}</span>
@@ -513,12 +537,24 @@ export function RinspacePhoneAuthDialog({
                 {labels.changePhone}
               </motion.button>
             ) : null}
+            {password && (
+              <motion.button
+                type="button"
+                className="auth-dialog-link rin-auth-dialog__link"
+                disabled={busy}
+                onClick={password.onToggle}
+              >
+                {password.toggleLabel}
+              </motion.button>
+            )}
             <motion.button type="submit" disabled={busy}>
               {busy
                 ? labels.processing
-                : challenge
-                  ? labels.complete
-                  : labels.sendCode}
+                : password?.active
+                  ? password.submitLabel
+                  : challenge
+                    ? labels.complete
+                    : labels.sendCode}
             </motion.button>
           </div>
         </form>

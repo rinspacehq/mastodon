@@ -25,6 +25,7 @@ Rails.application.routes.draw do
 	  end
       namespace :v1 do
         resources :identity_bindings, only: :create
+        resource :mobile_session, only: :create
         resources :tag_bindings, only: :create
         get 'search/tags/:rinspace_tag_id/statuses', to: 'search_tag_statuses#index', constraints: { rinspace_tag_id: /\d+/ }
         resources :follows, only: :create
