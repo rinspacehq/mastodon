@@ -1,4 +1,4 @@
-# This assets-only recipe must override the upstream exclusion of public/packs.
+# This narrow runtime recipe must override the upstream exclusion of public/packs.
 # Do not send dependencies, Git metadata, environment files or runtime data.
 **
 !app/
@@ -8,6 +8,13 @@
 !app/services/
 !app/services/search_service.rb
 !app/services/rinspace_local_statuses_search_service.rb
+!app/controllers/
+!app/controllers/api/
+!app/controllers/api/rinspace/
+!app/controllers/api/rinspace/v1/
+!app/controllers/api/rinspace/v1/mobile_sessions_controller.rb
+!config/
+!config/routes.rb
 !public/
 !public/packs/
 !public/packs/**
