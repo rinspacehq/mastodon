@@ -38,6 +38,8 @@ import { canViewAdminDashboard } from 'mastodon/permissions';
 import { selectUnreadNotificationGroupsCount } from 'mastodon/selectors/notifications';
 import {
   completeRinspacePhoneOtp,
+  completeRinspacePasswordLogin,
+  readRinspaceIdentityEnvelope,
   hasRinspaceIdentitySession,
   isMainlandPhone,
   normalizeMainlandPhone,
@@ -129,6 +131,21 @@ const messages = defineMessages({
   searchTags: {
     id: 'rinspace.world.search_tags',
     defaultMessage: 'Tags',
+  },
+  authPassword: { id: 'rinspace.auth.password', defaultMessage: 'Password' },
+  authUsePassword: {
+    id: 'rinspace.auth.use_password',
+    defaultMessage: 'Use password',
+  },
+  authUseCode: { id: 'rinspace.auth.use_code', defaultMessage: 'Use SMS code' },
+  authSignIn: { id: 'rinspace.auth.sign_in', defaultMessage: 'Sign in' },
+  authPasswordInvalid: {
+    id: 'rinspace.auth.password_invalid',
+    defaultMessage: 'Incorrect phone number or password.',
+  },
+  authRateLimited: {
+    id: 'rinspace.auth.rate_limited',
+    defaultMessage: 'Too many attempts. Try again in a moment.',
   },
   authTitle: {
     id: 'rinspace.auth.title',
@@ -503,14 +520,36 @@ const RinspaceLoginDialog: React.FC<LoginDialogProps> = ({
   const intl = useIntl();
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
+  const [passwordAvailable, setPasswordAvailable] = useState(false);
+  const [passwordMode, setPasswordMode] = useState(false);
+  const [password, setPassword] = useState('');
   const [challenge, setChallenge] = useState<RinspaceOtpChallenge | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(initialError);
   const [status, setStatus] = useState('');
 
+  useEffect(() => {
+    if (!open) {
+      setPassword('');
+      setPasswordMode(false);
+      return;
+    }
+    let active = true;
+    void readRinspaceIdentityEnvelope().then((envelope) => {
+      if (active) setPasswordAvailable(envelope?.passwordLoginEnabled === true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
   const friendlyError = useCallback(
     (reason: unknown) => {
       if (reason instanceof RinspaceAuthError) {
+        if (reason.status === 429)
+          return intl.formatMessage(messages.authRateLimited);
+        if (passwordMode && reason.status === 401)
+          return intl.formatMessage(messages.authPasswordInvalid);
         if (reason.code === 'timeout') {
           return intl.formatMessage(messages.authTimeout);
         }
@@ -520,17 +559,18 @@ const RinspaceLoginDialog: React.FC<LoginDialogProps> = ({
       }
       return intl.formatMessage(messages.authFailed);
     },
-    [intl],
+    [intl, passwordMode],
   );
 
   const submit = async (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (busy || (passwordMode && !password)) return;
     const normalizedPhone = normalizeMainlandPhone(phone);
     if (!isMainlandPhone(normalizedPhone)) {
       setError(intl.formatMessage(messages.authPhoneInvalid));
       return;
     }
-    if (challenge && !/^\d{4,8}$/.test(code.trim())) {
+    if (!passwordMode && challenge && !/^\d{4,8}$/.test(code.trim())) {
       setError(intl.formatMessage(messages.authCodeInvalid));
       return;
     }
@@ -539,7 +579,11 @@ const RinspaceLoginDialog: React.FC<LoginDialogProps> = ({
     setError('');
     setStatus('');
     try {
-      if (!challenge) {
+      if (passwordMode) {
+        await completeRinspacePasswordLogin(normalizedPhone, password);
+        setPassword('');
+        startRinspaceSso(returnTo);
+      } else if (!challenge) {
         const nextChallenge = await sendRinspacePhoneOtp(normalizedPhone);
         setChallenge(nextChallenge);
         setPhone(normalizedPhone);
@@ -569,7 +613,27 @@ const RinspaceLoginDialog: React.FC<LoginDialogProps> = ({
       busy={busy}
       phone={phone}
       code={code}
-      challenge={Boolean(challenge)}
+      challenge={!passwordMode && Boolean(challenge)}
+      password={
+        passwordAvailable
+          ? {
+              active: passwordMode,
+              label: intl.formatMessage(messages.authPassword),
+              toggleLabel: intl.formatMessage(
+                passwordMode ? messages.authUseCode : messages.authUsePassword,
+              ),
+              submitLabel: intl.formatMessage(messages.authSignIn),
+              value: password,
+              onChange: setPassword,
+              onToggle: () => {
+                setPasswordMode(!passwordMode);
+                setPassword('');
+                setStatus('');
+                setError('');
+              },
+            }
+          : undefined
+      }
       error={error}
       status={status}
       labels={{
@@ -585,7 +649,13 @@ const RinspaceLoginDialog: React.FC<LoginDialogProps> = ({
         sendCode: intl.formatMessage(messages.authSend),
       }}
       onClose={onClose}
-      onPhoneChange={setPhone}
+      onPhoneChange={(value) => {
+        setPhone(value);
+        if (challenge) {
+          setChallenge(null);
+          setCode('');
+        }
+      }}
       onCodeChange={setCode}
       onChangePhone={() => {
         setChallenge(null);
@@ -668,6 +738,7 @@ export const RinspaceWorldTopbar: React.FC<{
   const [moreOpen, setMoreOpen] = useState(false);
   const loginTrigger = useRef<HTMLButtonElement>(null);
   const loginRequestedRef = useRef(false);
+  const ssoStarting = useRef(false);
   const toggleMore = useCallback(() => {
     setMoreOpen((current) => !current);
   }, []);
@@ -686,6 +757,17 @@ export const RinspaceWorldTopbar: React.FC<{
     setRinspaceTheme(next);
   };
 
+  const continueWithSso = useCallback(() => {
+    if (ssoStarting.current) return;
+    ssoStarting.current = true;
+    try {
+      startRinspaceSso(returnTo);
+    } catch (error) {
+      ssoStarting.current = false;
+      throw error;
+    }
+  }, [returnTo]);
+
   const beginLogin = useCallback(async () => {
     if (loginBusy) return;
     setLoginBusy(true);
@@ -695,7 +777,7 @@ export const RinspaceWorldTopbar: React.FC<{
       // session can answer for this visitor the inner world must hand off to
       // the shared OIDC entry point instead of asking for a second login.
       if (await hasRinspaceIdentitySession()) {
-        startRinspaceSso(returnTo);
+        continueWithSso();
         return;
       }
       setLoginOpen(true);
@@ -709,7 +791,31 @@ export const RinspaceWorldTopbar: React.FC<{
     } finally {
       setLoginBusy(false);
     }
-  }, [intl, loginBusy, returnTo]);
+  }, [continueWithSso, intl, loginBusy]);
+
+  useEffect(() => {
+    if (signedIn || loginRequested || loginOpen) return;
+    // A failed round trip may load this page again. Bound automatic attempts
+    // across navigations so that the guest view and manual login stay usable.
+    const attemptKey = 'rinspace-inner-auto-sso';
+    let active = true;
+    void hasRinspaceIdentitySession()
+      .then((available) => {
+        if (!active || !available) return;
+        const now = Date.now();
+        if (
+          now - Number(window.sessionStorage.getItem(attemptKey) ?? 0) <
+          30_000
+        )
+          return;
+        window.sessionStorage.setItem(attemptKey, String(now));
+        continueWithSso();
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [continueWithSso, loginOpen, loginRequested, signedIn]);
 
   useEffect(() => {
     if (!loginRequested || loginRequestedRef.current) return;

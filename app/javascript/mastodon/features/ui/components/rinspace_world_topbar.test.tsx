@@ -20,9 +20,11 @@ const adapterState = vi.hoisted(() => ({
   permissions: 0,
   unreadNotifications: 0,
   identitySession: false,
+  passwordAvailable: false,
 }));
 
 const startSso = vi.hoisted(() => vi.fn());
+const passwordLogin = vi.hoisted(() => vi.fn());
 
 vi.mock('mastodon/hooks/useTheme', () => ({ useTheme: () => 'light' }));
 
@@ -35,6 +37,10 @@ vi.mock('mastodon/identity_context', () => ({
 
 vi.mock('mastodon/services/rinspace_auth', () => ({
   completeRinspacePhoneOtp: vi.fn(),
+  completeRinspacePasswordLogin: passwordLogin,
+  readRinspaceIdentityEnvelope: async () => ({
+    passwordLoginEnabled: adapterState.passwordAvailable,
+  }),
   hasRinspaceIdentitySession: () =>
     Promise.resolve(adapterState.identitySession),
   isMainlandPhone: (phone: string) => /^1\d{10}$/.test(phone),
@@ -73,6 +79,9 @@ describe('RinspaceWorldTopbar', () => {
     adapterState.unreadNotifications = 0;
     adapterState.identitySession = false;
     startSso.mockClear();
+    passwordLogin.mockReset();
+    adapterState.passwordAvailable = false;
+    window.sessionStorage.clear();
     window.localStorage.clear();
   });
 
@@ -92,7 +101,9 @@ describe('RinspaceWorldTopbar', () => {
     expect(
       screen.getByRole('button', { name: 'Switch to dark theme' }),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Switch to dark theme' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Switch to dark theme' }),
+    );
     expect(window.localStorage.getItem('rinspace-theme-v2')).toBe('dark');
     expect(document.documentElement.dataset.colorScheme).toBe('dark');
     expect(screen.queryByRole('link', { name: 'Mine' })).toBeNull();
@@ -160,17 +171,54 @@ describe('RinspaceWorldTopbar', () => {
     ).toBe('/tags/reverseengineering?world=inner');
   });
 
-  it('uses an existing outer session and preserves the exact inner return URL', async () => {
+  it('automatically uses the existing outer session and keeps the exact inner return URL', async () => {
     adapterState.identitySession = true;
     renderTopbar('/search?q=reverse%20engineering&world=inner#results');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in / Register' }));
-
     await waitFor(() => {
-      expect(startSso).toHaveBeenCalledWith(
+      expect(startSso).toHaveBeenCalledExactlyOnceWith(
         '/search?q=reverse+engineering&world=inner#results',
       );
     });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('signs in with the main account password and returns to the protected page', async () => {
+    adapterState.passwordAvailable = true;
+    renderTopbar(
+      '/?world=inner&rinspace_login=1&rinspace_return_to=%2Fp%2F123',
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Use password' }),
+    );
+    fireEvent.change(screen.getByLabelText('Phone number'), {
+      target: { value: '13800138000' },
+    });
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'test-password' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    await waitFor(() =>
+      expect(startSso).toHaveBeenCalledExactlyOnceWith('/p/123'),
+    );
+    expect(passwordLogin).toHaveBeenCalledExactlyOnceWith(
+      '13800138000',
+      'test-password',
+    );
+  });
+
+  it('keeps anonymous browsing available after a recent automatic SSO attempt', async () => {
+    adapterState.identitySession = true;
+    window.sessionStorage.setItem(
+      'rinspace-inner-auto-sso',
+      String(Date.now()),
+    );
+    renderTopbar();
+    await screen.findByRole('button', { name: 'Sign in / Register' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(startSso).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('opens the inner-world login dialog from the no-JavaScript recovery URL', async () => {
