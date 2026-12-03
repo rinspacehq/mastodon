@@ -1,0 +1,7 @@
+**
+!app/
+!app/models/
+!app/models/account.rb
+!app/services/
+!app/services/rinspace/
+!app/services/rinspace/ensure_identity_service.rb

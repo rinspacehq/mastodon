@@ -85,6 +85,20 @@ RSpec.describe Rinspace::EnsureIdentityService do
     expect(Account.local.exists?(username: 'before')).to be false
   end
 
+  it 'keeps a single account when the shared username contains a hyphen or reaches 32 characters' do
+    allow(Mastodon::RinspaceLocalOnly).to receive(:enabled?).and_return(true)
+
+    long_handle = "#{'a' * 15}-#{'b' * 16}"
+    first = service.call(subject: 'uid-shared-handle', handle: 'archive-reader', display_name: '', avatar_url: nil, bio: '', version: 1)
+    replay = service.call(subject: 'uid-shared-handle', handle: 'archive-reader', display_name: '', avatar_url: nil, bio: '', version: 1)
+    renamed = service.call(subject: 'uid-shared-handle', handle: long_handle, display_name: '', avatar_url: nil, bio: '', version: 2)
+
+    expect(replay.account.id).to eq(first.account.id)
+    expect(renamed.account).to have_attributes(id: first.account.id, username: long_handle)
+    expect(Account.from_text("Hello @#{long_handle}!")).to eq([renamed.account])
+    expect(Identity.find_by!(provider: 'openid_connect', uid: 'uid-shared-handle').user.account_id).to eq(first.account.id)
+  end
+
   it 'fails closed when a handle belongs to another identity' do
     service.call(subject: 'uid-3', handle: 'taken', display_name: '', avatar_url: '', bio: '', version: 1)
 
@@ -96,7 +110,7 @@ RSpec.describe Rinspace::EnsureIdentityService do
 
   it 'rejects an invalid legacy handle instead of creating a second account' do
     expect do
-      service.call(subject: 'uid-invalid-handle', handle: 'a' * 31, display_name: '', avatar_url: nil, bio: '', version: 1)
+      service.call(subject: 'uid-invalid-handle', handle: 'a' * 33, display_name: '', avatar_url: nil, bio: '', version: 1)
     end.to raise_error(ArgumentError, 'invalid handle')
 
     expect(Identity.find_by(provider: 'openid_connect', uid: 'uid-invalid-handle')).to be_nil
