@@ -42,7 +42,7 @@ class Rinspace::EnsureIdentityService
 
   def validate!
     raise ArgumentError, 'invalid subject' if @subject.blank? || @subject.length > 255
-    raise ArgumentError, 'invalid handle' unless Account::USERNAME_ONLY_RE.match?(@handle) && @handle.length <= 30
+    raise ArgumentError, 'invalid handle' unless Account.valid_rinspace_username?(@handle)
     raise ArgumentError, 'invalid version' if @version.negative?
     raise ArgumentError, 'invalid state' unless %w[active disabled deleted].include?(@state)
     if @avatar_url_provided && @avatar_url.present? && !Mastodon::RinspaceLocalOnly.allowed_profile_media_url?(@avatar_url)

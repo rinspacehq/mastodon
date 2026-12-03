@@ -74,7 +74,10 @@ class Account < ApplicationRecord
   MENTION_RE    = %r{(?<![=/[:word:]])@((#{USERNAME_RE})(?:@[[:word:]]+([.-]+[[:word:]]+)*)?)}
   URL_PREFIX_RE = %r{\Ahttp(s?)://[^/]+}
   USERNAME_ONLY_RE = /\A#{USERNAME_RE}\z/i
+  LOCAL_USERNAME_ONLY_RE = /\A[a-z0-9_]+\z/i
   USERNAME_LENGTH_LIMIT = 30
+  RINSPACE_PUBLIC_USERNAME_RE = /\A[a-z0-9]+(?:[-_][a-z0-9]+)*\z/
+  RINSPACE_USERNAME_LENGTH_LIMIT = 32
   DISPLAY_NAME_LENGTH_LIMIT = 40
   NOTE_LENGTH_LIMIT = 500
 
@@ -124,7 +127,7 @@ class Account < ApplicationRecord
   validates :uri, presence: true, exclusion: { in: [''] }, uniqueness: true, unless: :local?, on: :create
 
   # Local user validations
-  validates :username, format: { with: /\A[a-z0-9_]+\z/i }, length: { maximum: USERNAME_LENGTH_LIMIT }, if: -> { local? && will_save_change_to_username? && !actor_type_application? }
+  validates :username, format: { with: LOCAL_USERNAME_ONLY_RE }, length: { maximum: USERNAME_LENGTH_LIMIT }, if: -> { local? && will_save_change_to_username? && !actor_type_application? && !rinspace_local_username? }
   validates_with UnreservedUsernameValidator, if: -> { local? && will_save_change_to_username? && !actor_type_application? && !user&.bypass_registration_checks }
   validates :display_name, length: { maximum: DISPLAY_NAME_LENGTH_LIMIT }, if: -> { local? && will_save_change_to_display_name? }
   validates :note, note_length: { maximum: NOTE_LENGTH_LIMIT }, if: -> { local? && will_save_change_to_note? }
@@ -481,6 +484,12 @@ class Account < ApplicationRecord
   end
 
   class << self
+    def valid_rinspace_username?(username)
+      return true if username.length <= USERNAME_LENGTH_LIMIT && LOCAL_USERNAME_ONLY_RE.match?(username)
+
+      username.length.between?(3, RINSPACE_USERNAME_LENGTH_LIMIT) && RINSPACE_PUBLIC_USERNAME_RE.match?(username)
+    end
+
     def readonly_attributes
       super - %w(statuses_count following_count followers_count)
     end
@@ -548,6 +557,10 @@ class Account < ApplicationRecord
   end
 
   private
+
+  def rinspace_local_username?
+    Mastodon::RinspaceLocalOnly.enabled? && self.class.valid_rinspace_username?(username.to_s)
+  end
 
   def prepare_contents
     display_name&.strip!
