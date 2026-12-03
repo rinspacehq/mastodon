@@ -1,0 +1,9 @@
+# syntax=docker/dockerfile:1
+FROM runtime
+
+ARG SOURCE_COMMIT
+LABEL org.opencontainers.image.revision=$SOURCE_COMMIT \
+      com.rinspace.release.component=unified-mastodon-usernames
+
+COPY --chown=mastodon:mastodon app/models/account.rb /opt/mastodon/app/models/account.rb
+COPY --chown=mastodon:mastodon app/services/rinspace/ensure_identity_service.rb /opt/mastodon/app/services/rinspace/ensure_identity_service.rb
