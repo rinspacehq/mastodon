@@ -157,10 +157,11 @@ class Status < ApplicationRecord
 
   after_create_commit :trigger_create_webhooks
   after_update_commit :trigger_update_webhooks
-  after_create_commit :sync_rinspace_recommendation
   after_create_commit :sync_rinspace_creation_feedback
-  after_update_commit :sync_rinspace_recommendation
-  after_destroy_commit :sync_rinspace_recommendation
+  after_destroy_commit :sync_rinspace_removed_feedback
+  # Active Record deduplicates commit callbacks by their method name. Register
+  # all events together so destroy does not replace create and update.
+  after_commit :sync_rinspace_recommendation, on: %i(create update destroy)
 
   after_create_commit  :increment_counter_caches
   after_destroy_commit :decrement_counter_caches
@@ -511,6 +512,13 @@ class Status < ApplicationRecord
 
   def sync_rinspace_recommendation
     Rinspace::RecommendationSyncWorker.perform_async(id) if ENV['RINSPACE_LOCAL_ONLY'] == 'true'
+  end
+
+  def sync_rinspace_removed_feedback
+    return unless ENV['RINSPACE_LOCAL_ONLY'] == 'true'
+    return unless reblog_of_id.present? || in_reply_to_id.present?
+
+    Rinspace::RecommendationFeedbackWorker.perform_async(reblog_of_id.present? ? 'repost' : 'reply', account_id, reblog_of_id || in_reply_to_id, false)
   end
 
   def sync_rinspace_creation_feedback

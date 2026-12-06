@@ -13,18 +13,25 @@ class Rinspace::RecommendationFeedbackWorker
     account = Account.local.find_by(id: account_id)
     user = account&.user
     binding = RinspaceIdentityBinding.find_by(account_id:, state: 'verified')
-    return unless user && binding && user.settings['rinspace.personalized_recommendations']
+    return unless user && binding && !account.unavailable? && user.approved? && user.confirmed? && user.settings['rinspace.personalized_recommendations']
 
-    status = if status_id.present?
-               Status.find_by(id: status_id)
-             elsif target_account_id.present?
-               Status.kept.local.where(account_id: target_account_id, visibility: :public, rinspace_review_state: 'approved').order(id: :desc).first
-             end
-    return unless status&.local? && status.rinspace_review_state == 'approved' && !status.direct_visibility?
+    # Following is an author relation, not a fabricated vote on their latest post.
+    return if feedback_type == 'follow'
 
+    status = Status.includes(:account).find_by(id: status_id)
+    return unless status&.local? && status.public_visibility? && !status.discarded? && status.rinspace_review_state == 'approved' && status.account.discoverable? && !status.account.unavailable?
+
+    fact = case feedback_type
+           when 'like' then Favourite.find_by(account_id:, status_id: status.id)
+           when 'bookmark' then Bookmark.find_by(account_id:, status_id: status.id)
+           when 'reply' then Status.kept.local.where(account_id:, in_reply_to_id: status.id, visibility: :public, rinspace_review_state: 'approved').order(:id).first
+           when 'repost' then Status.kept.local.where(account_id:, reblog_of_id: status.id, visibility: :public, rinspace_review_state: 'approved').order(:id).first
+           end
+    active = fact.present? unless feedback_type == 'read'
+    return if active && status.account_id == account_id.to_i
     client = Rinspace::GorseClient.new
     if active
-      client.feedback(subject: binding.subject, status_id: status.id, feedback_type:)
+      client.feedback(subject: binding.subject, status_id: status.id, feedback_type:, timestamp: fact&.created_at || Time.now.utc)
     else
       client.delete_feedback(subject: binding.subject, status_id: status.id, feedback_type:)
     end
