@@ -9,7 +9,7 @@ class Rinspace::RecommendationReconcileWorker
     return unless Mastodon::RinspaceLocalOnly.enabled?
 
     # Repair lost callbacks and account discoverability in sequential batches.
-    statuses = Status.local.where(id: (after_id.to_i + 1)..).order(:id).limit(100).includes(:account, :tags)
+    statuses = Status.with_discarded.local.where(id: (after_id.to_i + 1)..).reorder(:id).limit(100).includes(:account, :tags)
     statuses.each { |status| Rinspace::RecommendationSyncWorker.new.perform(status.id) }
     ids = statuses.map(&:id)
     Favourite.where(status_id: ids).find_each { |f| Rinspace::RecommendationFeedbackWorker.new.perform('like', f.account_id, f.status_id) }

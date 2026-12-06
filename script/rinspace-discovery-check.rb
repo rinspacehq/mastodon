@@ -140,4 +140,36 @@ ranked = Rinspace::DiscoveryRanker.new.call([
   { id: 3, author_id: 2, created_at: now - 100 },
 ], now:)
 check(ranked == [1, 3, 2], 'recent quality / creator diversification regressed')
-puts JSON.generate(ok: true, checks: %w[create update destroy rollback visibility world put privacy creator_diversity ranked_cursor deleted_anchor following dismissed_suggestions hmac delayed_event source_timestamp], candidate_count: pool.size)
+
+# A production default order must not reverse an ascending keyset scan. Exercise
+# more than one batch, including a discarded record whose callback was missed.
+Status.class_eval { default_scope { order(id: :desc) } }
+start_id = Status.with_discarded.maximum(:id) + 1000
+now = Time.now.utc
+Status.insert_all!(Array.new(130) do |i|
+  { id: start_id + i, account_id: author.id, text: "Reconcile sample #{i}", local: true,
+    visibility: 0, rinspace_review_state: 'approved', created_at: now, updated_at: now }
+end)
+discarded_id = start_id + 5
+Status.with_discarded.where(id: discarded_id).update_all(deleted_at: now)
+expected_ids = Status.with_discarded.local.reorder(:id).pluck(:id)
+class << Rinspace::RecommendationReconcileWorker
+  attr_accessor :queued
+  def perform_in(_delay, *args)
+    (self.queued ||= []) << args
+  end
+end
+Rinspace::GorseClient.messages = []
+pending_batches = [[]]
+batch_count = 0
+until pending_batches.empty?
+  Rinspace::RecommendationReconcileWorker.new.perform(*pending_batches.shift)
+  pending_batches.concat(Rinspace::RecommendationReconcileWorker.queued || [])
+  Rinspace::RecommendationReconcileWorker.queued = []
+  batch_count += 1
+  check(batch_count <= 4, 'reconciliation repeats a keyset batch')
+end
+projected = Rinspace::GorseClient.messages.select { |_, path, _| path == '/api/items' }.flat_map { |_, _, payload| payload }
+check(projected.map { |item| item[:ItemId] }.sort == expected_ids.map { |id| "mastodon-status:#{id}" }.sort, 'reconciliation omits or repeats statuses across batches')
+check(projected.find { |item| item[:ItemId] == "mastodon-status:#{discarded_id}" }&.fetch(:IsHidden), 'missed withdrawal remains visible')
+puts JSON.generate(ok: true, checks: %w[create update destroy rollback visibility world put privacy creator_diversity ranked_cursor deleted_anchor following dismissed_suggestions hmac delayed_event source_timestamp ascending_reconciliation discarded_reconciliation], candidate_count: pool.size, reconciled_count: projected.size)
