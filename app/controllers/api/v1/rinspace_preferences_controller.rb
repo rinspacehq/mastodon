@@ -18,6 +18,7 @@ class Api::V1::RinspacePreferencesController < Api::BaseController
     current_user.settings['rinspace.home_feed'] = requested_feed
     current_user.settings['rinspace.recommendation_interests_json'] = JSON.generate(normalized_interests(params[:interests])) if params.key?(:interests)
     current_user.save!
+    invalidate_discovery_cache
     render json: preference_payload
   rescue ActionController::ParameterMissing, ArgumentError
     render json: { error: 'invalid_request' }, status: :unprocessable_content
@@ -28,6 +29,7 @@ class Api::V1::RinspacePreferencesController < Api::BaseController
     interests.delete(params[:interest].to_s)
     current_user.settings['rinspace.recommendation_interests_json'] = JSON.generate(interests)
     current_user.save!
+    invalidate_discovery_cache
     render json: preference_payload
   end
 
@@ -37,12 +39,20 @@ class Api::V1::RinspacePreferencesController < Api::BaseController
     current_user.settings['rinspace.personalized_recommendations'] = false
     current_user.settings['rinspace.home_feed'] = 'following'
     current_user.save!
+    invalidate_discovery_cache
     render json: preference_payload.merge(profileCleared: true)
   rescue Rinspace::GorseClient::UnavailableError
     render json: { error: 'recommendation_service_unavailable' }, status: :service_unavailable
   end
 
   private
+
+  def invalidate_discovery_cache
+    [true, false].each do |personalized|
+      Rails.cache.delete("rinspace/discovery/#{Rinspace::DiscoveryRanker::VERSION}/#{current_account.id}/#{personalized}")
+      Rails.cache.delete("rinspace/follow_recommendations/#{current_account.id}/#{personalized}")
+    end
+  end
 
   def preference_payload
     {

@@ -19,10 +19,11 @@ class Rinspace::GorseClient
     raise UnavailableError
   end
 
-  def upsert_status(status_id:, hidden:, timestamp: nil)
+  def upsert_status(status_id:, hidden:, timestamp: nil, labels: {})
     payload = [{
       ItemId: "mastodon-status:#{status_id}",
-      Categories: ['mastodon-status'],
+      Categories: ['mastodon-status', 'world:inner'],
+      Labels: labels,
       IsHidden: hidden,
       Timestamp: timestamp&.utc&.iso8601,
     }.compact]
@@ -30,9 +31,9 @@ class Rinspace::GorseClient
     true
   end
 
-  def feedback(subject:, status_id:, feedback_type:, value: 1)
-    payload = [{ FeedbackType: feedback_type, UserId: subject, ItemId: "mastodon-status:#{status_id}", Value: value, Timestamp: Time.now.utc.iso8601 }]
-    request(Net::HTTP::Post.new('/api/feedback'), payload)
+  def feedback(subject:, status_id:, feedback_type:, value: 1, timestamp: Time.now.utc)
+    payload = [{ FeedbackType: feedback_type, UserId: subject, ItemId: "mastodon-status:#{status_id}", Value: value, Timestamp: timestamp.utc.iso8601 }]
+    request(Net::HTTP::Put.new('/api/feedback'), payload)
     true
   end
 

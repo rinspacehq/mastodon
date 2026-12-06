@@ -19,6 +19,12 @@ class Api::V1::Trends::StatusesController < Api::BaseController
   end
 
   def set_statuses
+    if Mastodon::RinspaceLocalOnly.enabled?
+      @statuses = preload_collection(Rinspace::RecommendationService.new.call(account: current_account, subject: nil, personalized: false, limit: limit_param(DEFAULT_STATUSES_LIMIT), offset: offset_param), Status)
+      response.headers['X-Rin-Recommendation-Mode'] = Rinspace::DiscoveryRanker::VERSION
+      return
+    end
+
     @statuses = if enabled?
                   preload_collection(statuses_from_trends.offset(offset_param).limit(limit_param(DEFAULT_STATUSES_LIMIT)), Status)
                 else

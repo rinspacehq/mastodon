@@ -28,6 +28,10 @@
       interval: 1 minute
       class: Scheduler::IndexingScheduler
       queue: scheduler
+    rinspace_recommendation_reconcile:
+      every: ['15m', first_in: '1m']
+      class: Rinspace::RecommendationReconcileWorker
+      queue: scheduler
     rinspace_search_event_delivery:
       interval: 1 minute
       class: Rinspace::SearchEventDeliveryWorker

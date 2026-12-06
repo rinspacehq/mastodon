@@ -29,6 +29,7 @@ Rails.application.routes.draw do
         resources :tag_bindings, only: :create
         get 'search/tags/:rinspace_tag_id/statuses', to: 'search_tag_statuses#index', constraints: { rinspace_tag_id: /\d+/ }
         resources :follows, only: :create
+        post 'discovery/policy', to: 'discovery#create'
         get 'composer/config', to: 'composer#show_config'
         get 'composer/emojis', to: 'composer#emojis'
         get 'composer/suggestions', to: 'composer#suggestions'
