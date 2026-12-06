@@ -105,6 +105,13 @@ like.destroy!
 worker.perform('like', viewer.id, newer.id, true)
 check(Rinspace::GorseClient.messages.last[0] == 'DELETE', 'stale retry revives cancelled like')
 
+# An old removal event cannot turn a current self-like into a quality vote.
+self_like = Favourite.create!(account: author, status: newer)
+message_count = Rinspace::GorseClient.messages.size
+worker.perform('like', author.id, newer.id, false)
+check(Rinspace::GorseClient.messages.size == message_count, 'out-of-order event projects self-like')
+self_like.destroy!
+
 # Exercise actual routes and the actual service-HMAC verifier.
 require 'action_dispatch/testing/integration'
 require 'openssl'
