@@ -14,7 +14,7 @@ import {
 import { openModal } from 'mastodon/actions/modal';
 import { Button } from 'mastodon/components/button';
 import { LoadingIndicator } from 'mastodon/components/loading_indicator';
-import { me } from 'mastodon/initial_state';
+import { me, rinspaceSharedProfile } from 'mastodon/initial_state';
 import { useAppDispatch, useAppSelector } from 'mastodon/store';
 
 import { useBreakpoint } from '../features/ui/hooks/useBreakpoint';
@@ -180,6 +180,14 @@ export const FollowButton: React.FC<{
     const buttonClasses = classNames(className, 'button button-secondary', {
       'button--compact': compact,
     });
+
+    if (rinspaceSharedProfile) {
+      return (
+        <a href='/me?edit=profile' className={buttonClasses}>
+          {label}
+        </a>
+      );
+    }
 
     return (
       <Link to='/profile/edit' className={buttonClasses}>

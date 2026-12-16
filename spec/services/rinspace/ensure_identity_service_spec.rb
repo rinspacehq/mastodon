@@ -34,6 +34,17 @@ RSpec.describe Rinspace::EnsureIdentityService do
     end.to raise_error(ArgumentError, 'header URL is outside the local trust boundary')
   end
 
+  it 'keeps the shared bio limit and verifies the expected account before any update' do
+    ClimateControl.modify RINSPACE_IDENTITY_STRICT: 'true' do
+      args = { subject: 'shared', handle: 'reader', display_name: 'Reader', bio: '文' * 5_000, avatar_url: '', version: 1 }
+      account = service.call(**args).account
+      expect(account.note).to eq(args[:bio])
+      expect { service.call(**args, expected_account_id: account.id + 1, display_name: 'Other') }.to raise_error(ActiveRecord::RecordNotUnique)
+      expect(account.reload.display_name).to eq('Reader')
+      expect { service.call(**args, bio: '文' * 5_001) }.to raise_error(ActiveRecord::RecordInvalid)
+    end
+  end
+
   it 'projects, preserves, and explicitly clears a shared profile header' do
     header_url = 'https://assets.example.org/header.png'
     previous_hosts = ENV.fetch('RINSPACE_PROFILE_MEDIA_HOSTS', nil)
@@ -67,6 +78,13 @@ RSpec.describe Rinspace::EnsureIdentityService do
 
     preserved = service.call(subject: 'uid-avatar-clear', handle: 'avatarclear', display_name: '', avatar_url: nil, bio: '', version: 2)
     expect(preserved.account.avatar_file_name).to eq(projected.account.avatar_file_name)
+
+    stub_request(:get, 'https://assets.example.org/missing.png').to_return(status: 503)
+    expect do
+      service.call(subject: 'uid-avatar-clear', handle: 'avatarclear', display_name: 'Rejected', avatar_url: 'https://assets.example.org/missing.png', bio: '', version: 3)
+    end.to raise_error(described_class::MediaUnavailable)
+    expect(preserved.account.reload.avatar_remote_url).to eq(avatar_url)
+    expect(RinspaceIdentityBinding.find_by!(subject: 'uid-avatar-clear').profile_version).to eq(2)
 
     cleared = service.call(subject: 'uid-avatar-clear', handle: 'avatarclear', display_name: '', avatar_url: '', bio: '', version: 3)
     expect(cleared.account.avatar_file_name).to be_nil
@@ -114,6 +132,14 @@ RSpec.describe Rinspace::EnsureIdentityService do
     end.to raise_error(ArgumentError, 'invalid handle')
 
     expect(Identity.find_by(provider: 'openid_connect', uid: 'uid-invalid-handle')).to be_nil
+  end
+
+  it 'preserves a local moderation disable during a profile refresh' do
+    args = { subject: 'moderated', handle: 'moderated', display_name: 'Reader', avatar_url: '', bio: '' }
+    account = service.call(**args, version: 1).account
+    account.user.disable!
+    service.call(**args, version: 2)
+    expect(account.user.reload).to be_disabled
   end
 
   it 'disables a bound user without deleting identity evidence' do

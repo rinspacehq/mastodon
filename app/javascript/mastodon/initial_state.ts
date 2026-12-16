@@ -33,6 +33,7 @@ interface InitialStateMeta {
   registrations_open: boolean;
   reduce_motion: boolean;
   repository: string;
+  rinspace_shared_profile?: boolean;
   rinspace_auth?: {
     client_id: string;
     gateway: string;
@@ -139,6 +140,7 @@ export const reduceMotion = getMeta('reduce_motion');
 export const registrationsOpen = getMeta('registrations_open');
 export const repository = getMeta('repository');
 export const rinspaceAuth = getMeta('rinspace_auth');
+export const rinspaceSharedProfile = getMeta('rinspace_shared_profile');
 export const searchEnabled = getMeta('search_enabled');
 export const trendsEnabled = getMeta('trends_enabled');
 export const showTrends = getMeta('show_trends');

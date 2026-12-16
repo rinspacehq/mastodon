@@ -22,7 +22,8 @@ import {
 } from 'mastodon/components/form_fields';
 import { Icon } from 'mastodon/components/icon';
 import { LoadingIndicator } from 'mastodon/components/loading_indicator';
-import { me } from 'mastodon/initial_state';
+import { SharedProfileLink } from 'mastodon/components/shared_profile_link';
+import { me, rinspaceSharedProfile } from 'mastodon/initial_state';
 import { useAppSelector, useAppDispatch } from 'mastodon/store';
 import { unescapeHTML } from 'mastodon/utils/html';
 
@@ -173,97 +174,103 @@ export const Profile: React.FC<{
 
       <div className='scrollable scrollable--flex'>
         <div className='simple_form app-form'>
-          <div className='onboarding__profile'>
-            <label
-              className={classNames('app-form__header-input', {
-                selected: !!headerPreview,
-                invalid: !!errors?.header,
-              })}
-              title={intl.formatMessage(messages.uploadHeader)}
-            >
-              <input
-                type='file'
-                hidden
-                ref={headerFileRef}
-                accept='image/*'
-                onChange={handleHeaderChange}
-              />
+          {rinspaceSharedProfile ? (
+            <SharedProfileLink />
+          ) : (
+            <>
+              <div className='onboarding__profile'>
+                <label
+                  className={classNames('app-form__header-input', {
+                    selected: !!headerPreview,
+                    invalid: !!errors?.header,
+                  })}
+                  title={intl.formatMessage(messages.uploadHeader)}
+                >
+                  <input
+                    type='file'
+                    hidden
+                    ref={headerFileRef}
+                    accept='image/*'
+                    onChange={handleHeaderChange}
+                  />
 
-              {headerPreview && <img src={headerPreview} alt='' />}
+                  {headerPreview && <img src={headerPreview} alt='' />}
 
-              <Icon
-                id=''
-                icon={headerPreview ? EditIcon : AddPhotoAlternateIcon}
-              />
-            </label>
+                  <Icon
+                    id=''
+                    icon={headerPreview ? EditIcon : AddPhotoAlternateIcon}
+                  />
+                </label>
 
-            <label
-              className={classNames('app-form__avatar-input', {
-                selected: !!avatarPreview,
-                invalid: !!errors?.avatar,
-              })}
-              title={intl.formatMessage(messages.uploadAvatar)}
-            >
-              <input
-                type='file'
-                hidden
-                ref={avatarFileRef}
-                accept='image/*'
-                onChange={handleAvatarChange}
-              />
+                <label
+                  className={classNames('app-form__avatar-input', {
+                    selected: !!avatarPreview,
+                    invalid: !!errors?.avatar,
+                  })}
+                  title={intl.formatMessage(messages.uploadAvatar)}
+                >
+                  <input
+                    type='file'
+                    hidden
+                    ref={avatarFileRef}
+                    accept='image/*'
+                    onChange={handleAvatarChange}
+                  />
 
-              {avatarPreview && <img src={avatarPreview} alt='' />}
+                  {avatarPreview && <img src={avatarPreview} alt='' />}
 
-              <Icon
-                id=''
-                icon={avatarPreview ? EditIcon : AddPhotoAlternateIcon}
-              />
-            </label>
-          </div>
+                  <Icon
+                    id=''
+                    icon={avatarPreview ? EditIcon : AddPhotoAlternateIcon}
+                  />
+                </label>
+              </div>
 
-          <div className='fields-group'>
-            <TextInputField
-              maxLength={maxDisplayNameLength ?? 40}
-              label={
-                <FormattedMessage
-                  id='onboarding.profile.display_name'
-                  defaultMessage='Display name'
+              <div className='fields-group'>
+                <TextInputField
+                  maxLength={maxDisplayNameLength ?? 40}
+                  label={
+                    <FormattedMessage
+                      id='onboarding.profile.display_name'
+                      defaultMessage='Display name'
+                    />
+                  }
+                  hint={
+                    <FormattedMessage
+                      id='onboarding.profile.display_name_hint'
+                      defaultMessage='Your full name or your fun name…'
+                    />
+                  }
+                  value={displayName}
+                  onChange={handleDisplayNameChange}
+                  status={errors?.display_name ? 'error' : undefined}
+                  id='display_name'
                 />
-              }
-              hint={
-                <FormattedMessage
-                  id='onboarding.profile.display_name_hint'
-                  defaultMessage='Your full name or your fun name…'
-                />
-              }
-              value={displayName}
-              onChange={handleDisplayNameChange}
-              status={errors?.display_name ? 'error' : undefined}
-              id='display_name'
-            />
-          </div>
+              </div>
 
-          <div className='fields-group'>
-            <TextAreaField
-              maxLength={500}
-              label={
-                <FormattedMessage
-                  id='onboarding.profile.note'
-                  defaultMessage='Bio'
+              <div className='fields-group'>
+                <TextAreaField
+                  maxLength={500}
+                  label={
+                    <FormattedMessage
+                      id='onboarding.profile.note'
+                      defaultMessage='Bio'
+                    />
+                  }
+                  hint={
+                    <FormattedMessage
+                      id='onboarding.profile.note_hint'
+                      defaultMessage='You can @mention other people or #hashtags…'
+                    />
+                  }
+                  value={note}
+                  onChange={handleNoteChange}
+                  status={errors?.note ? 'error' : undefined}
+                  id='note'
                 />
-              }
-              hint={
-                <FormattedMessage
-                  id='onboarding.profile.note_hint'
-                  defaultMessage='You can @mention other people or #hashtags…'
-                />
-              }
-              value={note}
-              onChange={handleNoteChange}
-              status={errors?.note ? 'error' : undefined}
-              id='note'
-            />
-          </div>
+              </div>
+            </>
+          )}
 
           <label className='app-form__toggle'>
             <div className='app-form__toggle__label'>

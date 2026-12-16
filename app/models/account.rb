@@ -130,7 +130,8 @@ class Account < ApplicationRecord
   validates :username, format: { with: LOCAL_USERNAME_ONLY_RE }, length: { maximum: USERNAME_LENGTH_LIMIT }, if: -> { local? && will_save_change_to_username? && !actor_type_application? && !rinspace_local_username? }
   validates_with UnreservedUsernameValidator, if: -> { local? && will_save_change_to_username? && !actor_type_application? && !user&.bypass_registration_checks }
   validates :display_name, length: { maximum: DISPLAY_NAME_LENGTH_LIMIT }, if: -> { local? && will_save_change_to_display_name? }
-  validates :note, note_length: { maximum: NOTE_LENGTH_LIMIT }, if: -> { local? && will_save_change_to_note? }
+  validates :note, length: { maximum: 5_000 }, if: -> { local? && will_save_change_to_note? && ENV['RINSPACE_IDENTITY_STRICT'] == 'true' }
+  validates :note, note_length: { maximum: NOTE_LENGTH_LIMIT }, if: -> { local? && will_save_change_to_note? && ENV['RINSPACE_IDENTITY_STRICT'] != 'true' }
   validates :fields, length: { maximum: DEFAULT_FIELDS_SIZE }, if: -> { local? && will_save_change_to_fields? }
   validates_with EmptyProfileFieldNamesValidator, if: -> { local? && will_save_change_to_fields? }
   with_options on: :create, if: :local? do

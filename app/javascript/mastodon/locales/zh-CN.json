@@ -1315,6 +1315,7 @@
   "rinspace.auth.unavailable": "Rinspace 登录暂时不可用。",
   "rinspace.auth.use_code": "短信验证码登录",
   "rinspace.auth.use_password": "密码登录",
+  "rinspace.profile.edit_shared": "编辑表里世界共用的资料",
   "rinspace.world.account": "个人主页",
   "rinspace.world.account_menu": "账号菜单",
   "rinspace.world.brand_name": "芥子环",

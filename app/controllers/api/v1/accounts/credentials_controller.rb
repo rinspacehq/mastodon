@@ -24,10 +24,7 @@ class Api::V1::Accounts::CredentialsController < Api::BaseController
   private
 
   def reject_rinspace_source_profile_update!
-    return unless ENV['RINSPACE_IDENTITY_STRICT'] == 'true'
-
-    source_owned = %i[display_name note avatar avatar_description header header_description fields_attributes].any? { |key| params.key?(key) }
-    raise Mastodon::NotPermittedError if source_owned
+    UpdateAccountService.check_shared_fields!(params)
   end
 
   def account_params

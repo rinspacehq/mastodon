@@ -1,9 +1,10 @@
 # frozen_string_literal: true
 
 class Rinspace::EnsureIdentityService
+  MediaUnavailable = Class.new(StandardError)
   Result = Data.define(:account, :version)
 
-  def call(subject:, handle:, display_name:, avatar_url:, bio:, version:, state: 'active', header_url: nil)
+  def call(subject:, handle:, display_name:, avatar_url:, bio:, version:, state: 'active', header_url: nil, expected_account_id: nil)
     @subject = subject.to_s.strip
     @handle = handle.to_s.strip.downcase
     @display_name = display_name.to_s.strip
@@ -20,6 +21,10 @@ class Rinspace::EnsureIdentityService
     binding = nil
     RinspaceIdentityBinding.transaction do
       binding = RinspaceIdentityBinding.lock.find_by(subject: @subject)
+      if expected_account_id && binding&.account_id != Integer(expected_account_id)
+        raise ActiveRecord::RecordNotUnique
+      end
+
       binding ||= create_binding!
       raise ActiveRecord::RecordInvalid, binding unless binding.account.local?
 
@@ -80,6 +85,7 @@ class Rinspace::EnsureIdentityService
     if @avatar_url_provided
       if @avatar_url.present?
         account.avatar_remote_url = @avatar_url
+        raise MediaUnavailable if account.avatar_file_name.blank?
       else
         account.avatar = nil
         account.avatar_remote_url = ''
@@ -88,6 +94,7 @@ class Rinspace::EnsureIdentityService
     if @header_url_provided
       if @header_url.present?
         account.header_remote_url = @header_url
+        raise MediaUnavailable if account.header_file_name.blank?
       else
         account.header = nil
         account.header_remote_url = ''
@@ -99,13 +106,16 @@ class Rinspace::EnsureIdentityService
     end
     account.save!
     binding.update!(current_handle: @handle, profile_version: @version)
+  rescue Mastodon::UnexpectedResponseError, *Mastodon::HTTP_CONNECTION_ERRORS
+    raise MediaUnavailable
   end
 
   def apply_state!(binding)
     user = binding.account.user
     case @state
     when 'active'
-      user.enable! if user.disabled?
+      # A profile refresh must not undo an independent local moderation action.
+      user.enable! if binding.state == 'disabled' && user.disabled?
       binding.update!(state: 'verified')
     when 'disabled'
       user.disable! unless user.disabled?

@@ -56,6 +56,24 @@ RSpec.describe 'Rinspace governed writes' do
     expect(response).to have_http_status(:forbidden)
   end
 
+  it 'rejects mixed profile edits and image deletion but accepts local preferences' do
+    bind_user
+    locked = user.account.locked?
+
+    patch '/api/v1/profile', params: { display_name: 'different', locked: !locked }, headers: headers
+    expect(response).to have_http_status(:forbidden)
+    expect(user.account.reload.locked?).to eq(locked)
+
+    %w(avatar header).each do |picture|
+      delete "/api/v1/profile/#{picture}", headers: headers
+      expect(response).to have_http_status(:forbidden)
+    end
+
+    patch '/api/v1/profile', params: { locked: !locked }, headers: headers
+    expect(response).to have_http_status(:ok)
+    expect(user.account.reload.locked?).to eq(!locked)
+  end
+
   def bind_user
     RinspaceIdentityBinding.create!(subject: "governed-#{user.id}", account: user.account, current_handle: user.account.username, profile_version: 1)
   end
