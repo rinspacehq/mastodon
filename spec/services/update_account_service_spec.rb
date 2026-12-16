@@ -5,6 +5,19 @@ require 'rails_helper'
 RSpec.describe UpdateAccountService do
   subject { described_class.new }
 
+  it 'protects shared profile fields across API and settings calls only in strict mode' do
+    account = Fabricate(:account)
+    ClimateControl.modify RINSPACE_IDENTITY_STRICT: 'true' do
+      [{ 'avatar' => nil }, { header: nil }, { note: 'local' }, { username: 'other' }, { fields_attributes: [] }].each do |fields|
+        expect { subject.call(account, fields) }.to raise_error(Mastodon::NotPermittedError)
+      end
+    end
+
+    ClimateControl.modify RINSPACE_IDENTITY_STRICT: 'false' do
+      expect(subject.call(account, { note: 'local' })).to be true
+    end
+  end
+
   describe 'switching form locked to unlocked accounts', :inline_jobs do
     let(:account) { Fabricate(:account, locked: true) }
     let(:alice)   { Fabricate(:account) }

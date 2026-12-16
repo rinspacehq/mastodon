@@ -14,11 +14,12 @@ import { DismissibleCallout } from '@/mastodon/components/callout/dismissible';
 import { CustomEmojiProvider } from '@/mastodon/components/emoji/context';
 import { EmojiHTML } from '@/mastodon/components/emoji/html';
 import { ToggleField } from '@/mastodon/components/form_fields';
+import { SharedProfileLink } from '@/mastodon/components/shared_profile_link';
 import { useElementHandledLink } from '@/mastodon/components/status/handled_link';
 import { useAccount } from '@/mastodon/hooks/useAccount';
 import { useCurrentAccountId } from '@/mastodon/hooks/useAccountId';
 import { useCustomEmojis } from '@/mastodon/hooks/useCustomEmojis';
-import { autoPlayGif } from '@/mastodon/initial_state';
+import { autoPlayGif, rinspaceSharedProfile } from '@/mastodon/initial_state';
 import {
   fetchProfile,
   patchProfile,
@@ -206,115 +207,121 @@ export const AccountEdit: FC = () => {
       <header>
         <div className={classes.profileImage}>
           {headerSrc && <img src={headerSrc} alt='' />}
-          <AccountImageEdit location='header' />
+          {!rinspaceSharedProfile && <AccountImageEdit location='header' />}
         </div>
         <div className={classes.avatar}>
           <Avatar account={account} size={80} />
-          <AccountImageEdit location='avatar' />
+          {!rinspaceSharedProfile && <AccountImageEdit location='avatar' />}
         </div>
       </header>
 
       <CustomEmojiProvider emojis={emojis}>
-        <AccountEditSection
-          title={messages.displayNameTitle}
-          description={messages.displayNamePlaceholder}
-          showDescription={!hasName}
-          buttons={
-            <EditButton
-              onClick={handleNameEdit}
-              label={intl.formatMessage(
-                hasName
-                  ? messages.displayNameEditLabel
-                  : messages.displayNameAddLabel,
-              )}
-              icon={hasName}
-            />
-          }
-        >
-          <EmojiHTML htmlString={profile.displayName} {...htmlHandlers} />
-        </AccountEditSection>
+        {rinspaceSharedProfile ? (
+          <SharedProfileLink />
+        ) : (
+          <>
+            <AccountEditSection
+              title={messages.displayNameTitle}
+              description={messages.displayNamePlaceholder}
+              showDescription={!hasName}
+              buttons={
+                <EditButton
+                  onClick={handleNameEdit}
+                  label={intl.formatMessage(
+                    hasName
+                      ? messages.displayNameEditLabel
+                      : messages.displayNameAddLabel,
+                  )}
+                  icon={hasName}
+                />
+              }
+            >
+              <EmojiHTML htmlString={profile.displayName} {...htmlHandlers} />
+            </AccountEditSection>
 
-        <AccountEditSection
-          title={messages.bioTitle}
-          description={messages.bioPlaceholder}
-          showDescription={!hasBio}
-          buttons={
-            <EditButton
-              onClick={handleBioEdit}
-              label={intl.formatMessage(
-                hasBio ? messages.bioEditLabel : messages.bioAddLabel,
-              )}
-              icon={hasBio}
-            />
-          }
-        >
-          <AccountBio
-            showDropdown
-            accountId={profile.id}
-            className={classes.bio}
-          />
-        </AccountEditSection>
+            <AccountEditSection
+              title={messages.bioTitle}
+              description={messages.bioPlaceholder}
+              showDescription={!hasBio}
+              buttons={
+                <EditButton
+                  onClick={handleBioEdit}
+                  label={intl.formatMessage(
+                    hasBio ? messages.bioEditLabel : messages.bioAddLabel,
+                  )}
+                  icon={hasBio}
+                />
+              }
+            >
+              <AccountBio
+                showDropdown
+                accountId={profile.id}
+                className={classes.bio}
+              />
+            </AccountEditSection>
 
-        <AccountEditSection
-          title={messages.customFieldsTitle}
-          description={messages.customFieldsPlaceholder}
-          showDescription={!hasFields}
-          buttons={
-            <div className={classes.fieldButtons}>
-              {profile.fields.length > 1 && (
-                <Button
-                  className={classes.editButton}
-                  onClick={handleCustomFieldReorder}
+            <AccountEditSection
+              title={messages.customFieldsTitle}
+              description={messages.customFieldsPlaceholder}
+              showDescription={!hasFields}
+              buttons={
+                <div className={classes.fieldButtons}>
+                  {profile.fields.length > 1 && (
+                    <Button
+                      className={classes.editButton}
+                      onClick={handleCustomFieldReorder}
+                    >
+                      <FormattedMessage
+                        id='account_edit.custom_fields.reorder_button'
+                        defaultMessage='Reorder fields'
+                      />
+                    </Button>
+                  )}
+                  {profile.fields.length < maxFieldCount && (
+                    <EditButton
+                      label={intl.formatMessage(messages.customFieldsAddLabel)}
+                      onClick={handleCustomFieldAdd}
+                    />
+                  )}
+                </div>
+              }
+            >
+              {hasFields && (
+                <ol>
+                  {profile.fields.map((field) => (
+                    <li key={field.id} className={classes.field}>
+                      <div>
+                        <AccountField {...field} {...htmlHandlers} />
+                      </div>
+                      <AccountFieldActions id={field.id} />
+                    </li>
+                  ))}
+                </ol>
+              )}
+              <Button
+                onClick={handleCustomFieldsVerifiedHelp}
+                className={classes.verifiedLinkHelpButton}
+                plain
+              >
+                <FormattedMessage
+                  id='account_edit.custom_fields.verified_hint'
+                  defaultMessage='How do I add a verified link?'
+                />
+              </Button>
+              {!hasFields && (
+                <DismissibleCallout
+                  id='profile_edit_fields_tip'
+                  title={intl.formatMessage(messages.customFieldsTipTitle)}
                 >
                   <FormattedMessage
-                    id='account_edit.custom_fields.reorder_button'
-                    defaultMessage='Reorder fields'
+                    id='account_edit.custom_fields.tip_content'
+                    defaultMessage='You can easily add credibility to your Mastodon account by verifying links to any websites you own.'
                   />
-                </Button>
+                </DismissibleCallout>
               )}
-              {profile.fields.length < maxFieldCount && (
-                <EditButton
-                  label={intl.formatMessage(messages.customFieldsAddLabel)}
-                  onClick={handleCustomFieldAdd}
-                />
-              )}
-            </div>
-          }
-        >
-          {hasFields && (
-            <ol>
-              {profile.fields.map((field) => (
-                <li key={field.id} className={classes.field}>
-                  <div>
-                    <AccountField {...field} {...htmlHandlers} />
-                  </div>
-                  <AccountFieldActions id={field.id} />
-                </li>
-              ))}
-            </ol>
-          )}
-          <Button
-            onClick={handleCustomFieldsVerifiedHelp}
-            className={classes.verifiedLinkHelpButton}
-            plain
-          >
-            <FormattedMessage
-              id='account_edit.custom_fields.verified_hint'
-              defaultMessage='How do I add a verified link?'
-            />
-          </Button>
-          {!hasFields && (
-            <DismissibleCallout
-              id='profile_edit_fields_tip'
-              title={intl.formatMessage(messages.customFieldsTipTitle)}
-            >
-              <FormattedMessage
-                id='account_edit.custom_fields.tip_content'
-                defaultMessage='You can easily add credibility to your Mastodon account by verifying links to any websites you own.'
-              />
-            </DismissibleCallout>
-          )}
-        </AccountEditSection>
+            </AccountEditSection>
+          </>
+        )}
 
         <AccountEditSection
           title={messages.featuredHashtagsTitle}

@@ -2,7 +2,7 @@ import { browserHistory } from 'mastodon/components/router';
 import { debounceWithDispatchAndArguments } from 'mastodon/utils/debounce';
 
 import api, { getLinks } from '../api';
-import { me } from '../initial_state';
+import { me, rinspaceSharedProfile } from '../initial_state';
 
 import {
   followAccountSuccess, unfollowAccountSuccess,
@@ -689,10 +689,12 @@ export function unpinAccountFail(error) {
 export const updateAccount = ({ displayName, note, avatar, header, discoverable, indexable }) => (dispatch) => {
   const data = new FormData();
 
-  data.append('display_name', displayName);
-  data.append('note', note);
-  if (avatar) data.append('avatar', avatar);
-  if (header) data.append('header', header);
+  if (!rinspaceSharedProfile) {
+    data.append('display_name', displayName);
+    data.append('note', note);
+    if (avatar) data.append('avatar', avatar);
+    if (header) data.append('header', header);
+  }
   data.append('discoverable', discoverable);
   data.append('indexable', indexable);
 

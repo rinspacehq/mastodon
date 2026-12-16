@@ -119,6 +119,7 @@ class InitialStateSerializer < ActiveModel::Serializer
       registrations_open: Setting.registrations_mode != 'none' && !Rails.configuration.x.single_user_mode,
       repository: Mastodon::Version.repository,
       rinspace_auth: rinspace_auth,
+      rinspace_shared_profile: ENV['RINSPACE_IDENTITY_STRICT'] == 'true',
       search_enabled: Chewy.enabled?,
       single_user_mode: Rails.configuration.x.single_user_mode,
       source_url: instance_presenter.source_url,

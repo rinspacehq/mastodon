@@ -3,7 +3,17 @@
 class UpdateAccountService < BaseService
   PREVIEW_CARD_REATTRIBUTION_LIMIT = 1_000
 
+  SHARED_PROFILE_FIELDS = %w(username display_name note avatar avatar_description avatar_remote_url header header_description header_remote_url fields_attributes).freeze
+
+  def self.check_shared_fields!(params)
+    return unless ENV['RINSPACE_IDENTITY_STRICT'] == 'true'
+
+    raise Mastodon::NotPermittedError if params.keys.any? { |key| SHARED_PROFILE_FIELDS.include?(key.to_s) }
+  end
+
   def call(account, params, raise_error: false)
+    self.class.check_shared_fields!(params)
+
     was_locked    = account.locked
     update_method = raise_error ? :update! : :update
 

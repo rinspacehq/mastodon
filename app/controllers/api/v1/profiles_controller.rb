@@ -11,6 +11,7 @@ class Api::V1::ProfilesController < Api::BaseController
   end
 
   def update
+    UpdateAccountService.check_shared_fields!(params)
     @account = current_account
     UpdateAccountService.new.call(@account, account_params, raise_error: true)
     ActivityPub::UpdateDistributionWorker.perform_in(ActivityPub::UpdateDistributionWorker::DEBOUNCE_DELAY, @account.id)
