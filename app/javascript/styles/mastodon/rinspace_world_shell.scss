@@ -98,10 +98,11 @@
   inset-inline: 0;
   z-index: 100;
   display: grid;
-  grid-template-columns: minmax(160px, 1fr) minmax(240px, 420px) minmax(
-      160px,
-      1fr
-    );
+  // Keep the complete account group out of the search hit area.
+  grid-template-columns:
+    minmax(max-content, 1fr)
+    minmax(240px, clamp(240px, 50vw - 180px, 420px))
+    minmax(max-content, 1fr);
   align-items: center;
   gap: 16px;
   box-sizing: border-box;
@@ -774,7 +775,10 @@
 
 @media (width <= 900px) {
   .ui > .topbar {
-    grid-template-columns: max-content minmax(140px, 1fr) auto;
+    grid-template-columns:
+      minmax(max-content, 1fr)
+      minmax(140px, clamp(240px, 50vw - 180px, 420px))
+      minmax(max-content, 1fr);
     gap: 10px;
     block-size: 64px;
     min-block-size: 64px;
