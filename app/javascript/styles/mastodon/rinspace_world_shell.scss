@@ -751,17 +751,29 @@
 }
 
 .rinspace-inner-runtime {
+  --rin-runtime-top: 64px;
+
   display: flex;
   min-height: 0;
   flex: 1 1 auto;
   flex-direction: column;
   box-sizing: border-box;
-  padding-block-start: 64px;
+  padding-block-start: var(--rin-runtime-top);
 }
 
 .rinspace-inner-runtime .columns-area__panels {
-  min-height: calc(100vh - 64px);
-  min-height: calc(100dvh - 64px);
+  min-height: calc(100vh - var(--rin-runtime-top));
+  min-height: calc(100dvh - var(--rin-runtime-top));
+}
+
+// The fixed desktop pane must fit below the topbar even when the timeline scrolls.
+.rinspace-inner-runtime .columns-area__panels__pane--compositional .columns-area__panels__pane__inner {
+  inset-block: var(--rin-runtime-top) 0;
+  height: auto;
+}
+
+.rinspace-inner-runtime .compose-panel {
+  box-sizing: border-box;
 }
 
 // The Rinspace topbar owns mobile/global navigation. Keep the desktop content
@@ -954,13 +966,8 @@
     overflow: visible;
   }
 
-  .rinspace-inner-runtime .columns-area__panels {
-    min-height: calc(100vh - 54px);
-    min-height: calc(100dvh - 54px);
-  }
-
   .rinspace-inner-runtime {
-    padding-block-start: 54px;
+    --rin-runtime-top: 54px;
   }
 }
 
